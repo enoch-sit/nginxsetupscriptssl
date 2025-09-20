@@ -5,7 +5,10 @@ if ! command -v nginx &> /dev/null; then
     sudo apt update
     sudo apt install -y nginx
     sudo systemctl enable nginx
-    sudo systemctl start nginx
+    if ! sudo systemctl start nginx; then
+        echo "Error: Failed to start Nginx during install. Check logs with 'journalctl -xeu nginx.service'."
+        exit 1
+    fi
     echo "Nginx installed and started."
 else
     echo "Nginx already installed."
@@ -62,9 +65,26 @@ sudo ln -sf $CONFIG_FILE /etc/nginx/sites-enabled/
 sudo rm -f /etc/nginx/sites-enabled/default
 echo "Config symlinked to sites-enabled."
 
+# Ensure default root permissions and create index.html if missing
+sudo mkdir -p /var/www/html
+if [ ! -f /var/www/html/index.html ]; then
+    sudo tee /var/www/html/index.html > /dev/null << EOF
+<!DOCTYPE html>
+<html><head><title>Test Page</title></head><body><h1>It works! Nginx with SSL is running.</h1></body></html>
+EOF
+    echo "Created default index.html in /var/www/html."
+fi
+sudo chown -R www-data:www-data /var/www/html
+sudo chmod -R 755 /var/www/html
+sudo find /var/www/html -type f -exec chmod 644 {} \;
+echo "Permissions set on /var/www/html/."
+
 # Test and reload
 if sudo nginx -t; then
-    sudo systemctl reload nginx
+    if ! sudo systemctl reload nginx; then
+        echo "Error: Failed to reload Nginx. Check if it's running with 'systemctl status nginx'."
+        exit 1
+    fi
     echo "Nginx reloaded successfully."
 else
     echo "Error: Nginx config test failed. Check /var/log/nginx/error.log."
